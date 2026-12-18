@@ -131,6 +131,7 @@ func TestInterpolation_without_match_Of_String(t *testing.T) {
 }
 
 func TestCookieRedirect(t *testing.T) {
+	venom.InitTestLogger(t)
 	callCount := atomic.Int32{}
 	ctx := context.Background()
 
