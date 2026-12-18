@@ -157,7 +157,11 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 		return nil, err
 	}
 
-	for k, v := range e.Headers {
+	headers, err := e.requestHeaders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range headers {
 		req.Header.Set(k, v)
 		if strings.ToLower(k) == "host" {
 			req.Host = v
@@ -366,6 +370,41 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 	}
 
 	return result, nil
+}
+
+// requestHeaders returns the headers to send: the global ones (see venom.HeadersFromCtx), overridden
+// by the headers of the step. The name of a header is case insensitive.
+//
+// The values of the global headers can use variables, even the ones that only exist while the step
+// runs, like {{.venom.testcase}} or {{.venom.teststep.number}}: they are interpolated here.
+func (e Executor) requestHeaders(ctx context.Context) (Headers, error) {
+	global := venom.HeadersFromCtx(ctx)
+	headers := make(Headers, len(global)+len(e.Headers))
+
+	var vars map[string]string
+	for k, v := range global {
+		if strings.Contains(v, "{{") {
+			if vars == nil {
+				var err error
+				if vars, err = venom.DumpStringPreserveCase(venom.AllVarsFromCtx(ctx)); err != nil {
+					return nil, fmt.Errorf("unable to dump variables to interpolate header %q: %v", k, err)
+				}
+			}
+			interpolated, err := interpolate.Do(v, vars)
+			if err != nil {
+				return nil, fmt.Errorf("unable to interpolate header %q: %v", k, err)
+			}
+			if strings.Contains(interpolated, "{{") {
+				venom.Warning(ctx, "header %q still contains unresolved variables: %s", k, interpolated)
+			}
+			v = interpolated
+		}
+		headers[http.CanonicalHeaderKey(k)] = v
+	}
+	for k, v := range e.Headers {
+		headers[http.CanonicalHeaderKey(k)] = v
+	}
+	return headers, nil
 }
 
 // getRequest returns the request correctly set for the current executor

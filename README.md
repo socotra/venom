@@ -291,7 +291,11 @@ format: xml
 output_dir: output
 lib_dir: lib
 verbosity: 3
+headers:
+  X-Test-Run: "{{.build_number}}"
 ```
+
+The `headers` section is described in [HTTP global headers](#http-global-headers).
 
 Please note that the command line flags override the configuration file. The configuration file overrides the environment variables.
 
@@ -381,6 +385,59 @@ it defaults to `application/octet-stream`. This mirrors curl's `-F field=@path;t
     assertions:
     - result.statuscode ShouldEqual 200
 ```
+
+### HTTP global headers
+
+A `headers` section defines headers that every `http` step sends, so you don't repeat them in each step. It can be written in three places:
+
+| Where | Applies to |
+|-------|------------|
+| `headers:` in [`.venomrc`](#use-a-configuration-file) | every testsuite |
+| `headers:` at the top of a testsuite file | that testsuite only, overrides the `.venomrc` value with the same name |
+| `headers:` on an `http` step | that step only, overrides both |
+
+The name of a header is not case-sensitive: `x-test-run` and `X-Test-Run` are the same header.
+
+```yaml
+# .venomrc
+headers:
+  X-Test-Run: "{{.build_number}}"
+  X-Test-Suite: "{{.venom.testsuite}}"
+  X-Test-Case: "{{.venom.testcase | snakecase}}"
+```
+
+```yaml
+# my-testsuite.yml: replaces X-Test-Suite for this testsuite, the other headers still apply
+name: My Testsuite
+headers:
+  X-Test-Suite: "payments-{{.venom.testsuite}}"
+testcases:
+- name: create a payment
+  steps:
+  - type: http
+    method: POST
+    url: http://localhost:8080/payments
+    headers:
+      X-Test-Case: "this step wins" # replaces the global X-Test-Case for this step
+```
+
+```bash
+$ venom run --var build_number=$BUILD_NUMBER
+```
+
+Values are resolved separately for each request. They can use your own variables (`--var`, `vars:`, ...), the [builtin variables](#builtin-venom-variables) and the [variable helpers](#variable-helpers). The ones that change along the run are:
+
+| Value | Resolved to |
+|-------|-------------|
+| `{{.venom.testsuite}}` | name of the running testsuite |
+| `{{.venom.testcase}}` | name of the running testcase |
+| `{{.venom.teststep.number}}` | number of the running step |
+
+Good to know:
+* Always quote a value that starts with `{{`, otherwise it is not valid YAML.
+* Venom sends names and values as written and does not encode them. Names of testcases often contain spaces, so use a helper such as `| snakecase` or `| nospace` where spaces are not allowed.
+* A value that cannot be resolved is sent as is, and a warning is written to `venom.log`.
+* Only the `http` executor sends these headers.
 
 ## Executors
 
