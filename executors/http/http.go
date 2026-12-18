@@ -125,16 +125,6 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 		e.Headers = make(Headers)
 	}
 
-	// Extract and set all headers that start with "header_"
-	for k, v := range varsMap {
-		if strings.HasPrefix(k, "header_") {
-			headerName := strings.TrimPrefix(k, "header_")
-			headerValue := fmt.Sprintf("%v", v)
-			e.setDefaultHeader(headerName, headerValue)
-			venom.Debug(ctx, "Configured header '%s' with value '%s'", headerName, headerValue)
-		}
-	}
-
 	// If authentication format and value are provided, set the Authorization header
 	if authFormat, okFormat := varsMap["auth_format"]; okFormat {
 		if authValue, okValue := varsMap["auth_value"]; okValue {
@@ -142,12 +132,6 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 			e.setDefaultHeader("Authorization", authHeader)
 			venom.Debug(ctx, "Configured 'Authorization' header")
 		}
-	}
-
-	// If MultipartForm is detected, remove the Content-Type header, as it may be set automatically
-	if e.MultipartForm != nil {
-		delete(e.Headers, "Content-Type")
-		venom.Debug(ctx, "MultipartForm detected, removed 'Content-Type' header")
 	}
 
 	workdir := venom.StringVarFromCtx(ctx, "venom.testsuite.workdir")
@@ -160,6 +144,11 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 	headers, err := e.requestHeaders(ctx)
 	if err != nil {
 		return nil, err
+	}
+	// If MultipartForm is detected, remove the Content-Type header, as it is set automatically
+	if e.MultipartForm != nil {
+		delete(headers, "Content-Type")
+		venom.Debug(ctx, "MultipartForm detected, removed 'Content-Type' header")
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
