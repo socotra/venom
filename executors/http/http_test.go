@@ -239,6 +239,26 @@ func TestGlobalHeaders(t *testing.T) {
 	require.Equal(t, "{{.nope}}", got.Get("X-Unresolved"), "unknown variables are left as is")
 }
 
+func TestGlobalHeaders_MultipartKeepsItsContentType(t *testing.T) {
+	venom.InitTestLogger(t)
+
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Content-Type")
+	}))
+	t.Cleanup(srv.Close)
+
+	ctx := ctxWithHeaders(nil, map[string]string{"content-type": "application/json", "X-Other": "kept"})
+	e := &Executor{}
+	_, err := e.Run(ctx, venom.TestStep{
+		"method":         http.MethodPost,
+		"url":            srv.URL,
+		"multipart_form": map[string]interface{}{"field": "value"},
+	})
+	require.NoError(t, err)
+	require.Contains(t, got, "multipart/form-data; boundary=", "a global Content-Type must not replace the multipart one")
+}
+
 func TestResponseHeaders_MultipleValues(t *testing.T) {
 	ctx := context.Background()
 
