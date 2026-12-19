@@ -125,16 +125,6 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 		e.Headers = make(Headers)
 	}
 
-	// Extract and set all headers that start with "header_"
-	for k, v := range varsMap {
-		if strings.HasPrefix(k, "header_") {
-			headerName := strings.TrimPrefix(k, "header_")
-			headerValue := fmt.Sprintf("%v", v)
-			e.setDefaultHeader(headerName, headerValue)
-			venom.Debug(ctx, "Configured header '%s' with value '%s'", headerName, headerValue)
-		}
-	}
-
 	// If authentication format and value are provided, set the Authorization header
 	if authFormat, okFormat := varsMap["auth_format"]; okFormat {
 		if authValue, okValue := varsMap["auth_value"]; okValue {
@@ -144,12 +134,6 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 		}
 	}
 
-	// If MultipartForm is detected, remove the Content-Type header, as it may be set automatically
-	if e.MultipartForm != nil {
-		delete(e.Headers, "Content-Type")
-		venom.Debug(ctx, "MultipartForm detected, removed 'Content-Type' header")
-	}
-
 	workdir := venom.StringVarFromCtx(ctx, "venom.testsuite.workdir")
 
 	req, err := e.getRequest(ctx, workdir)
@@ -157,7 +141,16 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 		return nil, err
 	}
 
-	for k, v := range e.Headers {
+	headers, err := e.requestHeaders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// If MultipartForm is detected, remove the Content-Type header, as it is set automatically
+	if e.MultipartForm != nil {
+		delete(headers, "Content-Type")
+		venom.Debug(ctx, "MultipartForm detected, removed 'Content-Type' header")
+	}
+	for k, v := range headers {
 		req.Header.Set(k, v)
 		if strings.ToLower(k) == "host" {
 			req.Host = v
@@ -366,6 +359,41 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 	}
 
 	return result, nil
+}
+
+// requestHeaders returns the headers to send: the global ones (see venom.HeadersFromCtx), overridden
+// by the headers of the step. The name of a header is case insensitive.
+//
+// The values of the global headers can use variables, even the ones that only exist while the step
+// runs, like {{.venom.testcase}} or {{.venom.teststep.number}}: they are interpolated here.
+func (e Executor) requestHeaders(ctx context.Context) (Headers, error) {
+	global := venom.HeadersFromCtx(ctx)
+	headers := make(Headers, len(global)+len(e.Headers))
+
+	var vars map[string]string
+	for k, v := range global {
+		if strings.Contains(v, "{{") {
+			if vars == nil {
+				var err error
+				if vars, err = venom.DumpStringPreserveCase(venom.AllVarsFromCtx(ctx)); err != nil {
+					return nil, fmt.Errorf("unable to dump variables to interpolate header %q: %v", k, err)
+				}
+			}
+			interpolated, err := interpolate.Do(v, vars)
+			if err != nil {
+				return nil, fmt.Errorf("unable to interpolate header %q: %v", k, err)
+			}
+			if strings.Contains(interpolated, "{{") {
+				venom.Warning(ctx, "header %q still contains unresolved variables: %s", k, interpolated)
+			}
+			v = interpolated
+		}
+		headers[http.CanonicalHeaderKey(k)] = v
+	}
+	for k, v := range e.Headers {
+		headers[http.CanonicalHeaderKey(k)] = v
+	}
+	return headers, nil
 }
 
 // getRequest returns the request correctly set for the current executor

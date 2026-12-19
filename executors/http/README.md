@@ -15,7 +15,7 @@ In your yaml file, you can use:
   - bodyFile (optional)
   - multipart_form (optional): cannot be combined with body or bodyFile
   - preserve_bodyfile (optional) skip file content interpolation
-  - headers (optional)
+  - headers (optional): headers of the request. They override the [global headers](https://github.com/ovh/venom#http-global-headers) of the same name
   - proxy (optional): set to use a proxy server for connection to url
   - resolve (optional): array of custom resolver of host and port pair. example: foo.com:443:127.0.0.1
   - ignore_verify_ssl (optional): set to true if you use a self-signed SSL on remote for example
