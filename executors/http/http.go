@@ -120,20 +120,6 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 
 	varsMap := venom.AllVarsFromCtx(ctx)
 
-	// Initialize Headers if it's nil
-	if e.Headers == nil {
-		e.Headers = make(Headers)
-	}
-
-	// If authentication format and value are provided, set the Authorization header
-	if authFormat, okFormat := varsMap["auth_format"]; okFormat {
-		if authValue, okValue := varsMap["auth_value"]; okValue {
-			authHeader := fmt.Sprintf("%v %v", authFormat, authValue)
-			e.setDefaultHeader("Authorization", authHeader)
-			venom.Debug(ctx, "Configured 'Authorization' header")
-		}
-	}
-
 	workdir := venom.StringVarFromCtx(ctx, "venom.testsuite.workdir")
 
 	req, err := e.getRequest(ctx, workdir)
@@ -600,13 +586,6 @@ func isContentTypeSupported(contentType string) bool {
 func isBodyJSONSupported(resp *http.Response) bool {
 	contentType := parseContentType(resp.Header.Get("Content-Type"))
 	return strings.Contains(contentType, "application/json") || strings.HasSuffix(contentType, "+json")
-}
-
-// setDefaultHeader is a utility function to set a default header if it's not already present
-func (e Executor) setDefaultHeader(headerName, defaultValue string) {
-	if _, present := e.Headers[headerName]; !present {
-		e.Headers[headerName] = defaultValue
-	}
 }
 
 func (e Executor) TLSOptions(ctx context.Context) ([]func(*http.Transport) error, error) {
